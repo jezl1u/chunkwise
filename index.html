@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chunkwise</title>
+<meta name="description" content="Chunkwise: plan your Towny town chunk by chunk. Paint plots, track residents and ranks, check bank upkeep and count build materials.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eeebe3,#15171a);--card:light-dark(#fff,#21252a);--ink:light-dark(#1d1f1c,#ecebe6);--mute:light-dark(#5f625b,#a3a69e);--line:light-dark(#d8d4c8,#353a40);--grass:#4f7f2b;--dirt:#6b4a2b;--gold:#f2c230;--map:light-dark(#8db35a,#33501f);--gap:light-dark(#7da24c,#2a431a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans",system-ui,sans-serif;line-height:1.05;margin:0}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select,textarea{background:var(--bg);border:2px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
+button{cursor:pointer;min-height:44px;border-radius:6px;border:2px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:14px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--grass);color:#fff;border-bottom:14px solid var(--dirt);box-shadow:inset 0 -6px 0 #3e6a20}
+header .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;padding-block:22px 20px}
+.brand h1{font-size:clamp(34px,6vw,50px)}
+.brand p{margin:4px 0 0;opacity:.9}
+.names{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.names input{background:rgba(0,0,0,.22);border-color:rgba(255,255,255,.35);color:#fff;width:auto;flex:1 1 180px}
+.names input::placeholder{color:rgba(255,255,255,.7)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,auto));gap:6px 26px}
+.stats b{display:block;font-family:"Pixelify Sans",sans-serif;font-size:32px;line-height:1}
+.stats span{font-size:14px;opacity:.9}
+.stats .warn b{color:var(--gold)}
+.kofi{display:inline-flex;align-items:center;gap:8px;margin-top:12px;min-height:44px;padding:8px 16px;border-radius:6px;background:var(--gold);color:#1d1f1c;font-weight:700;text-decoration:none;border:2px solid #3e2a14;box-shadow:0 3px 0 #3e2a14}
+.kofi:hover{filter:brightness(1.06)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <h1>Chunkwise</h1>
+      <p>Plan your Towny town chunk by chunk.</p>
+      <a class="kofi" href="https://ko-fi.com/jezl1u" target="_blank" rel="noopener">☕ Support Chunkwise on Ko-fi</a>
+      <div class="names">
+        <input id="town" aria-label="Town name" placeholder="Town name">
+        <input id="nation" aria-label="Nation" placeholder="Nation">
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding-block:20px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.mapbox{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:12px}
+.maptop{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.maptop h2{font-size:24px}
+.maptop .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.maptop label{font-size:14px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.maptop label input{width:76px;min-height:40px;padding:6px 8px}
+#grid{display:grid;gap:1px;background:var(--gap);border:3px solid var(--dirt);touch-action:none;user-select:none;min-width:560px}
+#grid div{aspect-ratio:1;background:var(--map);display:grid;place-items:center;font:700 11px/1 "Pixelify Sans",sans-serif;color:rgba(0,0,0,.65)}
+#grid div.sel{outline:3px solid var(--gold);outline-offset:-3px;position:relative;z-index:1}
+#grid div[data-t=enemy]{color:#ff8b8b;background-image:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,80,80,.35) 4px 6px)}
+#grid div[data-t=home]{box-shadow:inset 0 0 0 2px var(--dirt)}
+#hover{margin:8px 0 0;font-size:14px;color:var(--mute);min-height:22px}
+.sample{font-size:13px;color:var(--mute);margin:4px 0 0}
+</style>
+<div class="wrap">
+<main>
+  <section class="mapbox" aria-label="Town map">
+    <div class="maptop">
+      <h2>Town map</h2>
+      <div class="tools">
+        <label>Top-left chunk X <input id="ox" type="number" inputmode="numeric"></label>
+        <label>Z <input id="oz" type="number" inputmode="numeric"></label>
+        <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      </div>
+    </div>
+    <div class="scroll"><div id="grid" role="grid" aria-label="Chunk grid"></div></div>
+    <p id="hover">Pick a plot type, then click or drag on the map to paint chunks.</p>
+    <p class="sample" id="sampleNote">This is a sample town. Rename it, or clear it under Backup to start your own.</p>
+  </section>
+
+<style>
+aside{display:grid;gap:16px;align-content:start}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px}
+.panel h3{font-size:20px;margin-bottom:10px}
+#palette{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#palette button{display:flex;gap:8px;align-items:center;text-align:left;font-weight:500;padding:6px 8px;font-size:15px}
+#palette button i{width:20px;height:20px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.25);font:700 11px/18px "Pixelify Sans";text-align:center;font-style:normal;color:rgba(0,0,0,.65)}
+#palette button[aria-pressed=true]{border-color:var(--ink);background:light-dark(#fbf3d2,#3a3520);box-shadow:inset 0 -3px 0 var(--gold)}
+#chunk .field{display:grid;gap:4px;margin-bottom:10px;font-size:14px;color:var(--mute)}
+#chunk .field > *:not(span){color:var(--ink)}
+.cmds{display:grid;gap:6px;margin-top:6px}
+.cmd{display:flex;gap:6px;align-items:center;background:var(--bg);border-radius:6px;padding:4px 4px 4px 10px}
+.cmd code{flex:1;font-family:"IBM Plex Mono",monospace;font-size:14px;overflow-wrap:anywhere}
+.cmd button{min-height:36px;padding:4px 10px;font-size:14px}
+.hint{font-size:14px;color:var(--mute);margin:0}
+</style>
+  <aside>
+    <div class="panel">
+      <h3>Brush</h3>
+      <div id="palette"></div>
+    </div>
+    <div class="panel" id="chunk"></div>
+  </aside>
+</main>
+</div>
+
+<style>
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:4px solid var(--dirt)}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0;font-family:"Pixelify Sans",sans-serif;font-size:20px;font-weight:500}
+.tabs button[aria-selected=true]{background:var(--dirt);color:#fff;border-color:var(--dirt)}
+.tab{padding:20px 0 48px}
+.tab h2{font-size:30px;margin-bottom:6px}
+.tab > p{color:var(--mute);margin:0 0 16px;max-width:70ch}
+table{width:100%;border-collapse:collapse;background:var(--card);border:2px solid var(--line);border-radius:10px}
+th{text-align:left;font-size:14px;color:var(--mute);font-weight:500;padding:10px}
+td{padding:6px 10px;border-top:1px solid var(--line);vertical-align:middle}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.del{border-color:transparent;background:transparent;color:var(--mute)}
+.del:hover{color:#c94040;border-color:#c94040}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<div class="wrap">
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="res">Residents</button>
+    <button role="tab" data-tab="bank">Bank</button>
+    <button role="tab" data-tab="build">Builds</button>
+    <button role="tab" data-tab="backup">Backup</button>
+  </nav>
+
+  <section class="tab" id="tab-res">
+    <h2>Residents</h2>
+    <p>Each row shows the command that gives that player their rank. Rank names vary between servers, so check yours with <span class="mono">/town ranklist</span>.</p>
+    <div class="scroll"><table class="stack"><thead><tr><th>Player</th><th>Rank</th><th>Joined</th><th>Notes</th><th>Command</th><th></th></tr></thead><tbody id="resBody"></tbody></table></div>
+    <div class="row"><button id="addRes">Add resident</button></div>
+  </section>
+
+<style>
+.bankgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.bankgrid label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.bankgrid input{color:var(--ink)}
+.verdict{margin-top:18px;background:var(--card);border:2px solid var(--line);border-left:10px solid var(--grass);border-radius:10px;padding:16px 18px}
+.verdict.bad{border-left-color:#c94040}
+.verdict h3{font-size:28px;margin-bottom:6px}
+.verdict p{margin:0;color:var(--mute)}
+.bars{display:grid;gap:10px;margin-top:16px}
+.bar{display:grid;grid-template-columns:140px minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:14px}
+.bar div{height:22px;background:var(--bg);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%}
+.bar b{text-align:right;font-weight:600}
+</style>
+  <section class="tab" id="tab-bank" hidden>
+    <h2>Bank and upkeep</h2>
+    <p>Enter your server's numbers. Look them up with <span class="mono">/town</span> and <span class="mono">/townyprices</span>. Residents and owned plots are counted from the map and the Residents tab.</p>
+    <div class="bankgrid">
+      <label>Town bank balance<input id="bal" type="number" inputmode="decimal"></label>
+      <label>Daily upkeep<input id="upk" type="number" inputmode="decimal"></label>
+      <label>Daily tax per resident<input id="tax" type="number" inputmode="decimal"></label>
+      <label>Daily tax per owned plot<input id="ptax" type="number" inputmode="decimal"></label>
+      <label>Claims per resident<input id="per" type="number" inputmode="numeric"></label>
+      <label>Bonus claims<input id="bonus" type="number" inputmode="numeric"></label>
+    </div>
+    <div class="verdict" id="verdict"></div>
+    <div class="bars" id="bankBars"></div>
+  </section>
+
+<style>
+.builds{display:grid;gap:16px}
+.build{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px}
+.bhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.bhead input{font-family:"Pixelify Sans",sans-serif;font-size:22px;flex:1 1 220px;font-weight:500}
+.prog{height:14px;background:var(--bg);border-radius:4px;overflow:hidden;margin-bottom:10px}
+.prog i{display:block;height:100%;background:var(--grass)}
+.need{font-size:14px;color:var(--mute)}
+td.num input{max-width:120px}
+</style>
+  <section class="tab" id="tab-build" hidden>
+    <h2>Builds</h2>
+    <p>Track the materials for each town project. "Still needed" is shown in shulker boxes (1,728 items), stacks (64) and loose items, so you know how many trips the gathering will take.</p>
+    <div class="builds" id="builds"></div>
+    <div class="row"><button id="addBuild">Add build</button></div>
+  </section>
+
+<style>
+#backupBox{min-height:160px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.danger{border-color:#c94040;color:#c94040}
+#msg{font-size:14px;color:var(--mute);min-height:22px}
+</style>
+  <section class="tab" id="tab-backup" hidden>
+    <h2>Backup</h2>
+    <p>Your town saves in this browser automatically. To move it to another device or share it with your co-mayor, copy the backup code and paste it there.</p>
+    <div class="row">
+      <button id="copyBk">Copy backup code</button>
+      <button id="loadBk">Load pasted code</button>
+      <button id="sampleBk">Load sample town</button>
+      <button id="clearBk" class="danger">Clear everything</button>
+    </div>
+    <p id="msg"></p>
+    <textarea id="backupBox" aria-label="Backup code" placeholder="Paste a backup code here, then press Load pasted code."></textarea>
+  </section>
+</div>
+
+<script>
+{
+const T=[
+ ['none','Wilderness','transparent','','Unclaimed'],
+ ['res','Residential','#caa06a','R','/plot set reset'],
+ ['shop','Shop','#f2c230','S','/plot set shop'],
+ ['farm','Farm','#b9d35a','F','/plot set farm'],
+ ['bank','Bank','#2fa596','B','/plot set bank'],
+ ['inn','Inn','#e07b4b','I','/plot set inn'],
+ ['embassy','Embassy','#9a8cec','E','/plot set embassy'],
+ ['arena','Arena','#d14a4a','A','/plot set arena'],
+ ['jail','Jail','#7b828b','J','/plot set jail'],
+ ['wilds','Wilds','#3f6e2f','W','/plot set wilds'],
+ ['road','Road','#b4b3aa','·',''],
+ ['water','Water','#3d7cc9','~',''],
+ ['home','Homeblock','#fbfaf5','H','/town set homeblock'],
+ ['outpost','Outpost','#e58bb8','O','/town claim outpost'],
+ ['enemy','Other town','#3a2424','X','']
+];
+const TY=Object.fromEntries(T.map(t=>[t[0],t]));
+const RANKS=['Mayor','Co-mayor','Assistant','Helper','Resident'];
+const COLS=28,ROWS=18,KEY='chunkwise.v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const fmt=n=>Math.round(n).toLocaleString();
+
+function sample(){
+  const rows=[
+"............................",
+"......................XXXX..",
+"..........~~..........XXXXX.",
+"....FFF..R~~R.........XXXXX.",
+"....FFF.RR~~RR.........XXX..",
+"....FF.SS-~~-SS.............",
+"......RR-H~~-RR....O........",
+"....RR---B--I---RR..........",
+"....RR.S-~~-S.RR............",
+"......RR-~~-RR..............",
+".....E.R.~~.R.A.............",
+"........J~~.................",
+".........~~.................",
+".........~~......WWW........",
+"..........~~.....WWW........",
+"...........~~...............",
+"............~...............",
+"............................"];
+  const L={'.':'none',R:'res',S:'shop',F:'farm',B:'bank',I:'inn',E:'embassy',A:'arena',J:'jail',W:'wilds','-':'road','~':'water',H:'home',O:'outpost',X:'enemy'};
+  const t=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)t.push(L[(rows[r]||'')[c]]||'none');
+  const meta={};const at=(c,r,m)=>meta[r*COLS+c]=m;
+  at(9,6,{owner:'Alder_',price:0,note:'Town hall'});
+  at(7,5,{owner:'brickmaid',price:0,note:'Bakery'});
+  at(8,5,{owner:'',price:120,note:'Empty shop on the canal'});
+  at(13,5,{owner:'Corvo77',price:0,note:''});
+  at(14,5,{owner:'',price:150,note:''});
+  at(7,8,{owner:'dunelight',price:0,note:'Map shop'});
+  at(12,8,{owner:'',price:100,note:''});
+  at(9,3,{owner:'Emberwick',price:0,note:''});
+  at(12,3,{owner:'fernquill',price:0,note:''});
+  at(6,6,{owner:'',price:80,note:'Starter plot'});
+  return {town:'Willowmere',nation:'Riverlands',ox:-14,oz:-9,t,meta,sample:true,
+    res:[{n:'Alder_',rank:'Mayor',joined:'2026-09-02',note:'Founder'},{n:'brickmaid',rank:'Co-mayor',joined:'2026-09-03',note:'Runs the market'},{n:'Corvo77',rank:'Assistant',joined:'2026-09-20',note:''},{n:'dunelight',rank:'Helper',joined:'2026-10-11',note:'Builds bridges'},{n:'Emberwick',rank:'Resident',joined:'2026-11-05',note:''},{n:'fernquill',rank:'Resident',joined:'2026-12-01',note:'New, needs a plot'}],
+    bank:{bal:1240,upk:45,tax:5,ptax:2,per:8,bonus:4},
+    builds:[{name:'Canal bridge',items:[{item:'Stone bricks',need:2400,have:1600},{item:'Oak planks',need:640,have:640},{item:'Lanterns',need:48,have:12}]},
+            {name:'Market square',items:[{item:'Smooth sandstone',need:1800,have:300},{item:'Barrels',need:40,have:40},{item:'Spruce slabs',need:320,have:64}]}],
+    tab:'res'};
+}
+function blank(){return {town:'',nation:'',ox:0,oz:0,t:Array(COLS*ROWS).fill('none'),meta:{},sample:false,res:[],bank:{bal:0,upk:0,tax:0,ptax:0,per:8,bonus:0},builds:[],tab:'res'}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.t)&&s.t.length===COLS*ROWS)return s}catch(e){}return null}
+
+let S,tool='res',sel=-1,painting=false,undo=[],saveT;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},250)}
+window.claude?.hot?.snapshot?.(()=>({S,tool,sel}));
+
+const grid=$('grid');
+grid.style.gridTemplateColumns=`repeat(${COLS},minmax(0,1fr))`;
+grid.innerHTML=Array.from({length:COLS*ROWS},(_,i)=>`<div data-i="${i}"></div>`).join('');
+const cells=[...grid.children];
+function paint(i){const t=TY[S.t[i]]||TY.none,d=cells[i];d.dataset.t=t[0];d.style.background=t[0]==='none'?'':t[2];d.textContent=t[3];d.className=i===sel?'sel':''}
+function paintAll(){cells.forEach((_,i)=>paint(i))}
+
+function owned(){return Object.entries(S.meta).filter(([i,m])=>m.owner&&!['none','enemy'].includes(S.t[i])).length}
+function claimed(){return S.t.filter(t=>t!=='none'&&t!=='enemy'&&t!=='outpost').length}
+function money(){const b=S.bank,income=num(b.tax)*S.res.length+num(b.ptax)*owned(),net=income-num(b.upk);return {income,net,days:net>=0?Infinity:Math.floor(num(b.bal)/-net)}}
+function stats(){
+  const lim=S.res.length*num(S.bank.per)+num(S.bank.bonus),c=claimed(),m=money();
+  const items=[[c+' / '+lim,'chunks claimed',c>lim],[S.res.length,'residents',false],[fmt(num(S.bank.bal)),'in the bank',false],[m.days===Infinity?'∞':m.days,m.days===Infinity?'days of upkeep, income covers it':'days until the bank runs dry',m.days<7]];
+  $('stats').innerHTML=items.map(([b,s,w])=>`<div class="${w?'warn':''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+
+$('palette').innerHTML=[['inspect','Inspect','none','?'],...T].map(t=>`<button data-tool="${t[0]}" aria-pressed="false"><i style="background:${t[0]==='inspect'||t[0]==='none'?'var(--map)':t[2]}">${t[0]==='inspect'?'?':esc(t[3])}</i>${esc(t[0]==='none'?'Unclaim':t[1])}</button>`).join('');
+function setTool(t){tool=t;document.querySelectorAll('#palette button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t))}
+$('palette').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.tool)});
+
+function coords(i){const c=i%COLS,r=Math.floor(i/COLS),cx=num(S.ox)+c,cz=num(S.oz)+r;return {cx,cz,x:cx*16+8,z:cz*16+8}}
+function cmdRow(c){return `<div class="cmd"><code>${esc(c)}</code><button data-copy="${esc(c)}">Copy</button></div>`}
+function chunkPanel(){
+  const p=$('chunk');
+  if(sel<0){p.innerHTML=`<h3>Chunk</h3><p class="hint">Choose <b>Inspect</b> and click a chunk to see its block position, set an owner and price, and get the commands to run there.</p>`;return}
+  const t=TY[S.t[sel]]||TY.none,m=S.meta[sel]||{},k=coords(sel),cmds=[];
+  if(t[0]==='none')cmds.push('/town claim');
+  else if(t[4]&&t[0]!=='none')cmds.push(t[4]);
+  if(num(m.price)>0&&!['none','enemy','home','outpost'].includes(t[0]))cmds.push('/plot forsale '+num(m.price));
+  p.innerHTML=`<h3>Chunk ${k.cx}, ${k.cz}</h3>
+  <p class="hint">Centre block X ${k.x}, Z ${k.z}. Stand inside this chunk before running its commands.</p>
+  <div class="field" style="margin-top:12px"><span>Plot type</span><select id="cType">${T.map(x=>`<option value="${x[0]}"${x[0]===t[0]?' selected':''}>${esc(x[0]==='none'?'Wilderness (unclaimed)':x[1])}</option>`).join('')}</select></div>
+  <div class="field"><span>Owner</span><input id="cOwner" value="${esc(m.owner)}" placeholder="Player name"></div>
+  <div class="field"><span>For sale price (0 = not for sale)</span><input id="cPrice" type="number" inputmode="decimal" value="${esc(m.price||0)}"></div>
+  <div class="field"><span>Note</span><input id="cNote" value="${esc(m.note)}" placeholder="What's here"></div>
+  <span class="hint">Commands</span><div class="cmds">${cmds.length?cmds.map(cmdRow).join(''):'<p class="hint">Nothing to run: this is a label for your own planning.</p>'}</div>`;
+}
+$('chunk').addEventListener('input',e=>{
+  if(sel<0)return;const m=S.meta[sel]=S.meta[sel]||{owner:'',price:0,note:''};
+  if(e.target.id==='cOwner')m.owner=e.target.value;
+  if(e.target.id==='cPrice')m.price=num(e.target.value);
+  if(e.target.id==='cNote')m.note=e.target.value;
+  save();stats();bank();
+});
+$('chunk').addEventListener('change',e=>{
+  if(e.target.id==='cType'){pushUndo();S.t[sel]=e.target.value;paint(sel);chunkPanel();stats();save()}
+  if(e.target.id==='cPrice')chunkPanel();
+});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;
+  navigator.clipboard?.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)},()=>{b.textContent='Select it';});});
+
+function pushUndo(){undo.push(JSON.stringify({t:S.t,meta:S.meta}));if(undo.length>60)undo.shift()}
+function doUndo(){const u=undo.pop();if(!u)return;const o=JSON.parse(u);S.t=o.t;S.meta=o.meta;paintAll();chunkPanel();stats();bank();save()}
+$('undo').addEventListener('click',doUndo);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();doUndo()}});
+
+function cellAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.parentNode===grid?+el.dataset.i:-1}
+function apply(i){if(i<0)return;if(tool==='inspect'){const o=sel;sel=i;if(o>=0)paint(o);paint(i);chunkPanel();return}
+  if(S.t[i]!==tool){S.t[i]=tool;if(S.sample){S.sample=false;$('sampleNote').hidden=true}paint(i)}}
+function hover(i){if(i<0)return;const k=coords(i),t=TY[S.t[i]]||TY.none,m=S.meta[i];
+  $('hover').textContent=`Chunk ${k.cx}, ${k.cz} · blocks ${k.cx*16} to ${k.cx*16+15}, ${k.cz*16} to ${k.cz*16+15} · ${t[0]==='none'?'Wilderness':t[1]}${m&&m.owner?' · '+m.owner:''}${m&&num(m.price)>0?' · for sale '+num(m.price):''}`}
+grid.addEventListener('pointerdown',e=>{const i=cellAt(e);if(i<0)return;e.preventDefault();if(tool!=='inspect'){pushUndo();painting=true;grid.setPointerCapture(e.pointerId)}apply(i)});
+grid.addEventListener('pointermove',e=>{const i=cellAt(e);hover(i);if(painting)apply(i)});
+const end=()=>{if(painting){painting=false;stats();bank();if(sel>=0)chunkPanel();save()}};
+grid.addEventListener('pointerup',end);grid.addEventListener('pointercancel',end);
+
+['town','nation'].forEach(k=>$(k).addEventListener('input',e=>{S[k]=e.target.value;save()}));
+['ox','oz'].forEach(k=>$(k).addEventListener('input',e=>{S[k]=num(e.target.value);chunkPanel();save()}));
+
+function rankCmd(r){const n=r.n||'<name>';if(r.rank==='Mayor')return '/town set mayor '+n;if(r.rank==='Resident')return '/town add '+n;return '/town rank add '+n+' '+r.rank.toLowerCase().replace(/\W/g,'')}
+function residents(){
+  $('resBody').innerHTML=S.res.map((r,i)=>`<tr>
+  <td><input data-r="${i}" data-f="n" value="${esc(r.n)}" aria-label="Player name" placeholder="Player name"></td>
+  <td><select data-r="${i}" data-f="rank" aria-label="Rank">${RANKS.map(k=>`<option${k===r.rank?' selected':''}>${k}</option>`).join('')}</select></td>
+  <td><input data-r="${i}" data-f="joined" type="date" value="${esc(r.joined)}" aria-label="Joined"></td>
+  <td><input data-r="${i}" data-f="note" value="${esc(r.note)}" aria-label="Notes"></td>
+  <td id="rc${i}">${cmdRow(rankCmd(r))}</td>
+  <td><button class="del" data-delr="${i}" aria-label="Remove ${esc(r.n)}">Remove</button></td></tr>`).join('')||'<tr><td colspan="6"><p class="hint">No residents yet. Add your first player.</p></td></tr>';
+}
+$('resBody').addEventListener('input',e=>{const el=e.target,i=el.dataset.r;if(i==null)return;S.res[i][el.dataset.f]=el.value;$('rc'+i).innerHTML=cmdRow(rankCmd(S.res[i]));save()});
+$('resBody').addEventListener('click',e=>{const b=e.target.closest('[data-delr]');if(!b)return;S.res.splice(+b.dataset.delr,1);residents();stats();bank();save()});
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+$('addRes').addEventListener('click',()=>{S.res.push({n:'',rank:'Resident',joined:today(),note:''});residents();stats();bank();save();$('resBody').querySelector('tr:last-child input')?.focus()});
+
+const BK=['bal','upk','tax','ptax','per','bonus'];
+BK.forEach(k=>$(k).addEventListener('input',e=>{S.bank[k]=num(e.target.value);stats();bank();save()}));
+function bank(){
+  const m=money(),b=S.bank,lim=S.res.length*num(b.per)+num(b.bonus),c=claimed(),v=$('verdict');
+  v.className='verdict'+(m.net<0&&m.days<7?' bad':'');
+  v.innerHTML=m.net>=0?`<h3>Taxes cover upkeep</h3><p>You make ${fmt(m.net)} a day after upkeep, so the bank grows. In 30 days it reaches ${fmt(num(b.bal)+m.net*30)}.</p>`
+   :`<h3>${m.days} days of upkeep left</h3><p>You lose ${fmt(-m.net)} a day. Raise taxes, sell plots or top up the bank before day ${m.days}, or the town falls.</p>`;
+  const max=Math.max(m.income,num(b.upk),1);
+  $('bankBars').innerHTML=[['Daily income',m.income,'var(--grass)'],['Daily upkeep',num(b.upk),'#c94040'],['Claims used',c,'var(--gold)',lim]].map(([l,val,col,cap])=>{
+    const w=cap!=null?(cap?Math.min(100,val/cap*100):0):val/max*100;
+    return `<div class="bar"><span>${l}</span><div><i style="width:${w}%;background:${col}"></i></div><b>${cap!=null?fmt(val)+' / '+fmt(cap):fmt(val)}</b></div>`}).join('');
+}
+
+function stacks(n){n=Math.max(0,Math.round(n));const s=Math.floor(n/1728),r=n%1728,st=Math.floor(r/64),i=r%64,p=[];
+  if(s)p.push(s+' shulker'+(s>1?'s':''));if(st)p.push(st+' stack'+(st>1?'s':''));if(i||!p.length)p.push(i+' item'+(i===1?'':'s'));return p.join(' + ')}
+function bprog(b){const need=b.items.reduce((a,x)=>a+num(x.need),0),have=b.items.reduce((a,x)=>a+Math.min(num(x.have),num(x.need)),0);return need?have/need*100:0}
+function builds(){
+  $('builds').innerHTML=S.builds.map((b,bi)=>`<div class="build">
+   <div class="bhead"><input data-b="${bi}" data-f="name" value="${esc(b.name)}" aria-label="Build name" placeholder="Build name"><b id="bp${bi}">${Math.round(bprog(b))}%</b><button class="del" data-delb="${bi}">Delete build</button></div>
+   <div class="prog"><i id="bb${bi}" style="width:${bprog(b)}%"></i></div>
+   <div class="scroll"><table class="stack"><thead><tr><th>Material</th><th>Needed</th><th>Collected</th><th>Still needed</th><th></th></tr></thead><tbody>
+   ${b.items.map((x,j)=>`<tr><td><input data-b="${bi}" data-j="${j}" data-f="item" value="${esc(x.item)}" aria-label="Material" placeholder="Material"></td>
+   <td class="num"><input data-b="${bi}" data-j="${j}" data-f="need" type="number" inputmode="numeric" value="${esc(x.need)}" aria-label="Needed"></td>
+   <td class="num"><input data-b="${bi}" data-j="${j}" data-f="have" type="number" inputmode="numeric" value="${esc(x.have)}" aria-label="Collected"></td>
+   <td class="need" id="bn${bi}-${j}">${stacks(num(x.need)-num(x.have))}</td>
+   <td><button class="del" data-deli="${bi}-${j}">Remove</button></td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="row"><button data-addi="${bi}">Add material</button></div></div>`).join('')||'<p class="hint">No builds yet.</p>';
+}
+$('builds').addEventListener('input',e=>{const el=e.target,bi=el.dataset.b;if(bi==null)return;const b=S.builds[bi];
+  if(el.dataset.j==null)b[el.dataset.f]=el.value;else{const x=b.items[el.dataset.j];x[el.dataset.f]=el.dataset.f==='item'?el.value:num(el.value);$(`bn${bi}-${el.dataset.j}`).textContent=stacks(num(x.need)-num(x.have))}
+  const p=bprog(b);$('bp'+bi).textContent=Math.round(p)+'%';$('bb'+bi).style.width=p+'%';save()});
+$('builds').addEventListener('click',e=>{const t=e.target;
+  if(t.dataset.delb!=null){S.builds.splice(+t.dataset.delb,1)}
+  else if(t.dataset.deli){const [a,b]=t.dataset.deli.split('-').map(Number);S.builds[a].items.splice(b,1)}
+  else if(t.dataset.addi!=null){S.builds[+t.dataset.addi].items.push({item:'',need:64,have:0})}
+  else return;builds();save()});
+$('addBuild').addEventListener('click',()=>{S.builds.push({name:'New build',items:[{item:'',need:64,have:0}]});builds();save()});
+
+function setTab(t){S.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));['res','bank','build','backup'].forEach(k=>$('tab-'+k).hidden=k!==t);save()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
+
+const msg=t=>{$('msg').textContent=t};
+let clearArmed=false;
+$('copyBk').addEventListener('click',()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(S))));$('backupBox').value=code;
+  navigator.clipboard?.writeText(code).then(()=>msg('Backup code copied. Paste it into Chunkwise on another device.'),()=>msg('Copy the code from the box below.'))});
+$('loadBk').addEventListener('click',()=>{try{const raw=$('backupBox').value.trim();const o=JSON.parse(raw.startsWith('{')?raw:decodeURIComponent(escape(atob(raw))));
+  if(!Array.isArray(o.t)||o.t.length!==COLS*ROWS)throw 0;S=Object.assign(blank(),o);undo=[];sel=-1;renderAll();save();msg('Town loaded.')}catch(e){msg("That code didn't work. Check you copied all of it.")}});
+$('sampleBk').addEventListener('click',()=>{pushUndo();S=sample();sel=-1;renderAll();save();msg('Sample town loaded.')});
+$('clearBk').addEventListener('click',e=>{if(!clearArmed){clearArmed=true;e.target.textContent='Click again to clear everything';setTimeout(()=>{clearArmed=false;e.target.textContent='Clear everything'},3000);return}
+  clearArmed=false;e.target.textContent='Clear everything';S=blank();undo=[];sel=-1;renderAll();save();msg('Cleared. Start painting your town.')});
+
+function renderAll(){
+  $('town').value=S.town||'';$('nation').value=S.nation||'';$('ox').value=S.ox;$('oz').value=S.oz;
+  BK.forEach(k=>$(k).value=S.bank[k]??0);$('sampleNote').hidden=!S.sample;
+  paintAll();chunkPanel();residents();builds();stats();bank();setTab(S.tab||'res');
+}
+function start(d){const h=d&&d.S;S=h||load()||sample();if(h){tool=d.tool||'res';sel=d.sel??-1}setTool(tool);renderAll()}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
