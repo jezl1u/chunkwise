@@ -542,9 +542,10 @@ $('impGo').addEventListener('click',()=>{
   if(hc){const i=idx(hc[0],hc[1]);if(i>=0)tt[i]='home'}
   const nm=t.name.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
   const res=residentsFrom(t.popup);
-  S=Object.assign({},S,{town:nm?nm[1]:t.name,nation:nm?nm[2]:'',ox,oz,t:tt,meta:{},sample:false,res:res.length?res:S.res,tab:'import'});
+  const sb=JSON.stringify(sample().builds);
+  S=Object.assign({},S,{town:nm?nm[1]:t.name,nation:nm?nm[2]:'',ox,oz,t:tt,meta:{},sample:false,res:res.length?res:S.res,bank:blank().bank,builds:JSON.stringify(S.builds)===sb?[]:S.builds,tab:'import'});
   undo=[];sel=-1;renderAll();save();$('impUndo').hidden=false;
-  impMsg(`Imported ${t.name}: ${own.length} chunks${shown<own.length?` (${shown} fit on the map, the rest are outposts or too far out)`:''}, ${res.length} residents. Every claim starts as Residential, so paint your shops, farms and roads now.`);
+  impMsg(`Imported ${t.name}: ${own.length} chunks${shown<own.length?` (${shown} fit on the map, the rest are outposts or too far out)`:''}, ${res.length} residents. Every claim starts as Residential, so paint your shops, farms and roads now. Then fill in the Bank tab with your real numbers from /town.`);
 });
 $('impUndo').addEventListener('click',()=>{if(!impPrev)return;S=JSON.parse(impPrev);impPrev=null;undo=[];sel=-1;renderAll();save();$('impUndo').hidden=true;impMsg('Import undone. Your old map is back.')});
 
