@@ -137,6 +137,7 @@ td{padding:6px 10px;border-top:1px solid var(--line);vertical-align:middle}
     <button role="tab" data-tab="res">Residents</button>
     <button role="tab" data-tab="bank">Bank</button>
     <button role="tab" data-tab="build">Builds</button>
+    <button role="tab" data-tab="import">Import</button>
     <button role="tab" data-tab="backup">Backup</button>
   </nav>
 
@@ -191,6 +192,48 @@ td.num input{max-width:120px}
     <p>Track the materials for each town project. "Still needed" is shown in shulker boxes (1,728 items), stacks (64) and loose items, so you know how many trips the gathering will take.</p>
     <div class="builds" id="builds"></div>
     <div class="row"><button id="addBuild">Add build</button></div>
+  </section>
+
+<style>
+.imp{display:grid;gap:12px;max-width:760px}
+.imp label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.imp label > *{color:var(--ink)}
+.imp .row{margin-top:0}
+.impcard{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px}
+.impcard h3{font-size:20px}
+#impPaste{min-height:120px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+#impMsg{font-size:14px;color:var(--mute);min-height:22px;margin:0}
+#impMsg.bad{color:#c94040}
+.steps{margin:0;padding-left:20px;font-size:15px}
+.steps a{color:inherit;overflow-wrap:anywhere}
+</style>
+  <section class="tab" id="tab-import" hidden>
+    <h2>Import from web map</h2>
+    <p>If your server has a squaremap web map with towns on it, Chunkwise can copy your town's claims, homeblock, outposts and residents straight onto the map. Neighbouring towns show up as "Other town".</p>
+    <div class="imp">
+      <div class="impcard">
+        <h3>1. Your server's map</h3>
+        <label>Web map link (paste it from your browser's address bar)<input id="impUrl" placeholder="https://map.yourserver.com/" inputmode="url" autocomplete="off"></label>
+        <div class="row"><button id="impLoad">Find towns</button></div>
+        <div id="impManual" hidden>
+          <p class="hint" style="margin-bottom:8px">That server doesn't let other websites read its map, so do this instead:</p>
+          <ol class="steps">
+            <li>Open <a id="impLink" target="_blank" rel="noopener"></a></li>
+            <li>Select everything on that page (Cmd+A or Ctrl+A) and copy it.</li>
+            <li>Paste it in this box, then press <b>Use pasted data</b>.</li>
+          </ol>
+          <textarea id="impPaste" aria-label="Pasted map data" placeholder="Paste the map data here" style="margin-top:8px"></textarea>
+          <div class="row"><button id="impUse">Use pasted data</button></div>
+        </div>
+      </div>
+      <div class="impcard" id="impPick" hidden>
+        <h3>2. Pick your town</h3>
+        <label>Town<input id="impTown" list="impTowns" placeholder="Start typing your town's name" autocomplete="off"></label>
+        <datalist id="impTowns"></datalist>
+        <div class="row"><button id="impGo">Import town (replaces the current map and residents)</button><button id="impUndo" hidden>Undo import</button></div>
+      </div>
+      <p id="impMsg" role="status"></p>
+    </div>
   </section>
 
 <style>
@@ -409,7 +452,7 @@ $('builds').addEventListener('click',e=>{const t=e.target;
   else return;builds();save()});
 $('addBuild').addEventListener('click',()=>{S.builds.push({name:'New build',items:[{item:'',need:64,have:0}]});builds();save()});
 
-function setTab(t){S.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));['res','bank','build','backup'].forEach(k=>$('tab-'+k).hidden=k!==t);save()}
+function setTab(t){S.tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));['res','bank','build','import','backup'].forEach(k=>$('tab-'+k).hidden=k!==t);save()}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
 
 const msg=t=>{$('msg').textContent=t};
@@ -421,6 +464,89 @@ $('loadBk').addEventListener('click',()=>{try{const raw=$('backupBox').value.tri
 $('sampleBk').addEventListener('click',()=>{pushUndo();S=sample();sel=-1;renderAll();save();msg('Sample town loaded.')});
 $('clearBk').addEventListener('click',e=>{if(!clearArmed){clearArmed=true;e.target.textContent='Click again to clear everything';setTimeout(()=>{clearArmed=false;e.target.textContent='Clear everything'},3000);return}
   clearArmed=false;e.target.textContent='Clear everything';S=blank();undo=[];sel=-1;renderAll();save();msg('Cleared. Start painting your town.')});
+
+// ---- Import from squaremap (MapTowny) ----
+let IMP=null,impPrev=null;
+const strip=h=>{const d=document.createElement('div');d.innerHTML=String(h??'').replace(/\s+/g,' ').replace(/<br\s*\/?>/gi,'\u2029');return d.textContent.split('\u2029').map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean)};
+const impMsg=(t,bad)=>{$('impMsg').textContent=t;$('impMsg').className=bad?'bad':''};
+function mapSrc(raw){
+  let u;try{u=new URL(raw.trim().match(/^https?:/i)?raw.trim():'https://'+raw.trim())}catch(e){return null}
+  const world=(decodeURIComponent(u.hash.slice(1)).split(';')[0]||'').trim()||'minecraft_overworld';
+  const base=u.origin+u.pathname.replace(/[^/]*\.html?$/,'').replace(/\/?$/,'/');
+  return {world,url:base+'tiles/'+encodeURIComponent(world)+'/markers.json'};
+}
+function ringsOf(p){if(!Array.isArray(p)||!p.length)return [];if(p[0]&&typeof p[0].x==='number')return [p];return p.flatMap(ringsOf)}
+function parseMarkers(json){
+  const layers=Array.isArray(json)?json:[];
+  const towns=new Map();
+  const get=name=>{if(!towns.has(name))towns.set(name,{name,rings:[],homes:[],outposts:[],popup:''});return towns.get(name)};
+  for(const L of layers){
+    if(!/town/i.test((L.id||'')+' '+(L.name||'')))continue;
+    for(const m of Object.values(L.markers||{})){
+      const name=strip(m.tooltip)[0]||strip(m.popup)[0];if(!name)continue;
+      const t=get(name);if(m.popup&&!t.popup)t.popup=m.popup;
+      if(m.type==='polygon')t.rings.push(...ringsOf(m.points));
+      else if(m.type==='rectangle'&&m.points?.length===2){const [a,b]=m.points;t.rings.push([{x:a.x,z:a.z},{x:b.x,z:a.z},{x:b.x,z:b.z},{x:a.x,z:b.z}])}
+      else if(m.type==='icon'&&m.point){(/outpost/i.test(m.icon||'')?t.outposts:t.homes).push(m.point)}
+    }
+  }
+  return [...towns.values()].filter(t=>t.rings.length);
+}
+function inside(x,z,rings){let c=false;for(const r of rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a.z>z)!==(b.z>z)&&x<(b.x-a.x)*(z-a.z)/(b.z-a.z)+a.x)c=!c}return c}
+function chunksOf(t,box){
+  const xs=t.rings.flat().map(p=>p.x),zs=t.rings.flat().map(p=>p.z);
+  let x0=Math.floor(Math.min(...xs)/16),x1=Math.floor((Math.max(...xs)-1)/16),z0=Math.floor(Math.min(...zs)/16),z1=Math.floor((Math.max(...zs)-1)/16);
+  if(box){x0=Math.max(x0,box.x0);x1=Math.min(x1,box.x1);z0=Math.max(z0,box.z0);z1=Math.min(z1,box.z1)}
+  const out=[];for(let cx=x0;cx<=x1;cx++)for(let cz=z0;cz<=z1;cz++)if(inside(cx*16+8,cz*16+8,t.rings))out.push([cx,cz]);return out;
+}
+function gotData(json){
+  try{IMP=parseMarkers(json)}catch(e){IMP=[]}
+  if(!IMP.length){impMsg("No towns found in that map data. The server's map might not show Towny towns.",true);return}
+  IMP.sort((a,b)=>a.name.localeCompare(b.name));
+  $('impTowns').innerHTML=IMP.map(t=>`<option value="${esc(t.name)}">`).join('');
+  $('impManual').hidden=true;$('impPick').hidden=false;
+  impMsg(`Found ${IMP.length} towns. Pick yours.`);$('impTown').focus();
+}
+$('impLoad').addEventListener('click',async()=>{
+  const s=mapSrc($('impUrl').value);if(!s){impMsg('That link doesn\'t look right. Copy it from the address bar while the map is open.',true);return}
+  impMsg('Looking for towns...');
+  try{const r=await fetch(s.url,{cache:'no-store'});if(!r.ok)throw 0;gotData(await r.json())}
+  catch(e){$('impLink').href=s.url;$('impLink').textContent=s.url;$('impManual').hidden=false;$('impPick').hidden=true;impMsg('')}
+});
+$('impUse').addEventListener('click',()=>{try{gotData(JSON.parse($('impPaste').value.trim()))}catch(e){impMsg("That isn't the map data. Make sure you copied the whole page.",true)}});
+function residentsFrom(popup){
+  const lines=strip(popup),f=k=>{for(const l of lines){const m=l.match(new RegExp('^'+k+'\\s*:?\\s*(.*)$','i'));if(m)return m[1]}return ''};
+  const list=s=>s.split(',').map(x=>x.trim()).filter(x=>x&&!/^none$/i.test(x));
+  const mayor=f('Mayor').trim(),asst=list(f('Assistants?')),all=list(f('Residents'));
+  const names=[...new Set([mayor,...asst,...all].filter(Boolean))];
+  return names.map(n=>({n,rank:n===mayor?'Mayor':asst.includes(n)?'Assistant':'Resident',joined:'',note:''}));
+}
+$('impGo').addEventListener('click',()=>{
+  const q=$('impTown').value.trim().toLowerCase(),t=IMP&&(IMP.find(x=>x.name.toLowerCase()===q)||IMP.find(x=>x.name.toLowerCase().startsWith(q)));
+  if(!q||!t){impMsg('Pick a town from the list.',true);return}
+  const own=chunksOf(t);if(!own.length){impMsg('That town has no claims on this map.',true);return}
+  const hc=t.homes[0]?[Math.floor(t.homes[0].x/16),Math.floor(t.homes[0].z/16)]:null;
+  const outs=t.outposts.map(p=>Math.floor(p.x/16)+','+Math.floor(p.z/16));
+  // Fit the main body of the town (ignoring far-off outposts) in the grid
+  const near=hc?own.filter(([x,z])=>Math.abs(x-hc[0])<COLS&&Math.abs(z-hc[1])<ROWS):own;
+  const xs=near.map(c=>c[0]),zs=near.map(c=>c[1]);
+  let minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
+  let ox=minX-Math.floor((COLS-(maxX-minX+1))/2),oz=minZ-Math.floor((ROWS-(maxZ-minZ+1))/2);
+  const tooBig=maxX-minX+1>COLS||maxZ-minZ+1>ROWS;
+  if(tooBig&&hc){ox=hc[0]-Math.floor(COLS/2);oz=hc[1]-Math.floor(ROWS/2)}
+  const box={x0:ox,x1:ox+COLS-1,z0:oz,z1:oz+ROWS-1},idx=(x,z)=>x<box.x0||x>box.x1||z<box.z0||z>box.z1?-1:(z-oz)*COLS+(x-ox);
+  impPrev=JSON.stringify(S);
+  const tt=Array(COLS*ROWS).fill('none');
+  for(const o of IMP)if(o!==t)for(const [x,z] of chunksOf(o,box)){const i=idx(x,z);if(i>=0)tt[i]='enemy'}
+  let shown=0;for(const [x,z] of own){const i=idx(x,z);if(i>=0){tt[i]=outs.includes(x+','+z)?'outpost':'res';shown++}}
+  if(hc){const i=idx(hc[0],hc[1]);if(i>=0)tt[i]='home'}
+  const nm=t.name.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  const res=residentsFrom(t.popup);
+  S=Object.assign({},S,{town:nm?nm[1]:t.name,nation:nm?nm[2]:'',ox,oz,t:tt,meta:{},sample:false,res:res.length?res:S.res,tab:'import'});
+  undo=[];sel=-1;renderAll();save();$('impUndo').hidden=false;
+  impMsg(`Imported ${t.name}: ${own.length} chunks${shown<own.length?` (${shown} fit on the map, the rest are outposts or too far out)`:''}, ${res.length} residents. Every claim starts as Residential, so paint your shops, farms and roads now.`);
+});
+$('impUndo').addEventListener('click',()=>{if(!impPrev)return;S=JSON.parse(impPrev);impPrev=null;undo=[];sel=-1;renderAll();save();$('impUndo').hidden=true;impMsg('Import undone. Your old map is back.')});
 
 function renderAll(){
   $('town').value=S.town||'';$('nation').value=S.nation||'';$('ox').value=S.ox;$('oz').value=S.oz;
